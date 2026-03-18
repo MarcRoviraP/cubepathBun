@@ -22,8 +22,8 @@ const server = Bun.serve({
     // Endpoint de Chat (POST /chat)
     if (url.pathname === "/chat" && request.method === "POST") {
       try {
-        const body = (await request.json()) as { messages: any[] };
-        const { messages } = body;
+        const body = (await request.json()) as { messages: any[], model?: string };
+        const { messages, model } = body;
 
         if (!messages || !Array.isArray(messages)) {
           return new Response(JSON.stringify({ error: "Messages array is required" }), {
@@ -32,7 +32,7 @@ const server = Bun.serve({
           });
         }
 
-        const stream = await AIService.streamChat(messages);
+        const stream = await AIService.streamChat(messages, model);
 
         // Convertir el stream de OpenRouter a un ReadableStream de Bun/Web
         const responseStream = new ReadableStream({
@@ -62,10 +62,10 @@ const server = Bun.serve({
             "Connection": "keep-alive",
           },
         });
-      } catch (error) {
+      } catch (error: any) {
         console.error("Chat Error:", error);
-        return new Response(JSON.stringify({ error: "Internal Server Error" }), {
-          status: 500,
+        return new Response(JSON.stringify({ error: error.message || "Internal Server Error" }), {
+          status: error.statusCode || 500,
           headers: { "Content-Type": "application/json" },
         });
       }
