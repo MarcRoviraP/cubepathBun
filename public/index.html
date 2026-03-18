@@ -143,6 +143,38 @@
             gap: 0.75rem;
             max-width: 1100px;
             margin: 0 auto;
+            align-items: center;
+        }
+
+        .attachment-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            padding: 0.75rem;
+            border-radius: 1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .attachment-btn:hover { background: rgba(255, 255, 255, 0.1); }
+
+        #attachment-preview {
+            display: none;
+            padding: 0.5rem 2rem;
+            background: rgba(56, 189, 248, 0.1);
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 0.85rem;
+            color: var(--primary);
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .remove-attachment {
+            cursor: pointer;
+            color: #ef4444;
+            font-weight: bold;
         }
 
         input {
@@ -198,12 +230,16 @@
             <h1>Marc Pro Chat</h1>
         </header>
         
-        <div id="chat-output">
-            <div class="message ai-message">¡Hola! Soy tu asistente de IA. ¿En qué puedo ayudarte hoy?</div>
+        <div id="attachment-preview">
+            <span id="file-name"></span>
+            <span class="remove-attachment" onclick="clearAttachment()">×</span>
         </div>
-
         <div class="input-area">
             <form id="chat-form" class="input-group">
+                <input type="file" id="file-input" style="display: none;" onchange="handleFile(this)">
+                <button type="button" class="attachment-btn" onclick="document.getElementById('file-input').click()">
+                    📎
+                </button>
                 <input type="text" id="user-input" placeholder="Escribe tu mensaje aquí..." autocomplete="off" required>
                 <button type="submit" id="send-btn">Enviar</button>
             </form>
@@ -280,16 +316,44 @@
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             const text = input.value.trim();
-            if (!text) return;
+            if (!text && !currentAttachment) return;
+
+            // Preparar contenido del mensaje
+            let userMessageContent;
+            if (currentAttachment) {
+                userMessageContent = [
+                    { type: 'text', text: text || "Analiza este archivo" }
+                ];
+
+                if (currentAttachment.type.startsWith('image/')) {
+                    userMessageContent.push({
+                        type: 'image_url',
+                        image_url: { url: currentAttachment.data }
+                    });
+                } else if (currentAttachment.type.startsWith('audio/')) {
+                    // Nota: Pocos modelos soportan audio directo en OpenRouter, pero se envía así
+                    userMessageContent.push({
+                        type: 'input_audio',
+                        input_audio: { data: currentAttachment.data.split(',')[1], format: 'wav' }
+                    });
+                } else {
+                    // Otros archivos como texto
+                    userMessageContent[0].text += `\n\nCONTENIDO DEL ARCHIVO (${currentAttachment.name}):\n${currentAttachment.data}`;
+                }
+            } else {
+                userMessageContent = text;
+            }
 
             // Bloquear UI
             input.value = '';
             input.disabled = true;
             btn.disabled = true;
+            const attachmentCache = currentAttachment;
+            clearAttachment();
 
-            // Añadir mensaje del usuario a la UI y al historial
-            appendMessage('user', text);
-            messageHistory.push({ role: 'user', content: text });
+            // Añadir a UI e historial
+            appendMessage('user', (attachmentCache ? `[Archivo: ${attachmentCache.name}] ` : '') + text);
+            messageHistory.push({ role: 'user', content: userMessageContent });
 
             // Crear hueco para la IA
             const aiMsgDiv = document.createElement('div');
@@ -305,9 +369,10 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        messages: messageHistory // Enviamos todo el historial
+                        messages: messageHistory
                     })
                 });
+         
 
                 if (!response.ok) throw new Error('Error en el servidor');
 
